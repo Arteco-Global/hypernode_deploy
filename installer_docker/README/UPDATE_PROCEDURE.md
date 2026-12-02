@@ -1,6 +1,9 @@
 # Update Procedure
 
-Questo documento riassume tutte le modalità di update disponibili e la logica di gestione dei file `.log` di env.
+Questo documento riassume le modalità di update e la gestione dei file `.log` di env.
+Gli esempi di comando vanno eseguiti dalla cartella `hypernode_deploy` dell’host,
+dove gli script si trovano direttamente (`./native_update.sh` e
+`./native_service_update.sh`).
 
 ## Panoramica rapida
 
@@ -71,7 +74,7 @@ Per i **servizi accessori**, `native_service_update.sh`:
 ### Opzione A: `native_update.sh`
 
 ```bash
-sudo installer_docker/native_update.sh --env-file .hypernode-install-env.log
+sudo ./native_update.sh --env-file .hypernode-install-env.log
 ```
 
 Caratteristiche principali:
@@ -94,7 +97,7 @@ In questa modalità l’installer fa un update completo della suite.
 Usare sempre **`native_service_update.sh`**.
 
 ```bash
-sudo installer_docker/native_service_update.sh
+sudo ./native_service_update.sh
 ```
 
 Caratteristiche principali:
@@ -106,14 +109,14 @@ Caratteristiche principali:
 Se vuoi aggiornare **solo un servizio** specifico:
 
 ```bash
-sudo installer_docker/native_service_update.sh \
+sudo ./native_service_update.sh \
   --env-file .hypernode-install-additional-aux31-env.log
 ```
 
 Se `INSTALL_OPTION` non è presente o non è coerente:
 
 ```bash
-sudo installer_docker/native_service_update.sh \
+sudo ./native_service_update.sh \
   --env-file .hypernode-install-additional-aux31-env.log \
   --service camera
 ```
@@ -191,31 +194,45 @@ Usa sempre una directory reale su un filesystem montato, ad esempio:
 Suite:
 
 ```bash
-sudo installer_docker/native_update.sh --env-file .hypernode-install-env.log
+sudo ./native_update.sh --env-file .hypernode-install-env.log
 ```
 
 Servizi accessori (tutti quelli in esecuzione):
 
 ```bash
-sudo installer_docker/native_service_update.sh
+sudo ./native_service_update.sh
 ```
 
 Servizio accessorio singolo:
 
 ```bash
-sudo installer_docker/native_service_update.sh \
+sudo ./native_service_update.sh \
   --env-file .hypernode-install-additional-aux31-env.log
 ```
 
 ## Download manuale degli script di update
 
-Se devi scaricare gli script a mano su una macchina host, puoi usare:
+Eseguire questi comandi dalla cartella `hypernode_deploy` della macchina host:
+gli script sono direttamente in questa cartella, senza la sottocartella
+`installer_docker`. Il prefisso `installer_docker/` resta negli URL perché è il
+percorso nel repository. Impostare `BRANCH` al branch concordato per il rilascio.
 
 ```bash
 BRANCH=main
 BASE="https://raw.githubusercontent.com/Arteco-Global/hypernode_deploy/refs/heads/${BRANCH}/installer_docker"
 
-wget -q -O installer_docker/native_update.sh "${BASE}/native_update.sh"
-wget -q -O installer_docker/native_service_update.sh "${BASE}/native_service_update.sh"
-chmod +x installer_docker/native_update.sh installer_docker/native_service_update.sh
+wget -q -O ./native_update.sh "${BASE}/native_update.sh"
+wget -q -O ./native_service_update.sh "${BASE}/native_service_update.sh"
+chmod +x ./native_update.sh ./native_service_update.sh
 ```
+
+## Protezione storage recording/snapshot
+
+I native updater installano il controllo host dei filesystem e la cache locale.
+Avvio, restart e recovery non scaricano nuove versioni. Per prerequisiti di release,
+UUID espliciti del disco di sistema e procedure operative vedere
+[STORAGE_PROTECTION.md](STORAGE_PROTECTION.md). L'immagine agent-k compatibile deve
+essere pubblicata prima degli script di deployment.
+
+Procedura operativa per il supporto, inclusi i casi «Cosa fare se…»:
+[MIGRAZIONE_STORAGE_SUPPORTO.md](MIGRAZIONE_STORAGE_SUPPORTO.md).

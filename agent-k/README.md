@@ -20,7 +20,7 @@ L'obiettivo del MVP e' scoprire automaticamente i container Hypernode-adjacent e
 - un container supera la soglia RAM configurata;
 - un singolo container non restituisce metriche Docker per piu' cicli consecutivi;
 - il restart e' ancora consentito da cooldown e rate limit globali;
-- se un servizio viene riavviato, i suoi dipendenti Hypernode vengono riavviati in cascata secondo il compose ufficiale;
+- se un servizio viene riavviato, i suoi dipendenti Hypernode vengono riavviati in cascata secondo i manifest Compose installati localmente;
 - se la RAM host resta troppo alta per troppo tempo, entra opzionalmente in una global intervention mode e riavvia uno alla volta i servizi che stanno consumando molto piu' della loro media storica.
 
 ### Storico e report
@@ -174,7 +174,7 @@ The MVP automatically discovers Hypernode-adjacent containers and applies automa
 - a container exceeds its configured RAM threshold;
 - a single container fails to provide Docker metrics for multiple consecutive cycles;
 - the restart is still allowed by cooldown and global rate-limit rules;
-- when a service is restarted, its Hypernode dependents are restarted in cascade according to the official compose;
+- when a service is restarted, its Hypernode dependents are restarted in cascade according to the locally installed Compose manifests;
 - host RAM stays too high for too long, optionally enabling a global intervention mode that restarts one service at a time based on deviation from its historical average.
 
 ### History and reports

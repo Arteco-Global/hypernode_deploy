@@ -37,26 +37,29 @@ Se manca un env log per un servizio rilevato, lo script termina con errore senza
 
 ## Uso
 
+Eseguire i comandi dalla cartella `hypernode_deploy` dell'host, dove
+`delete_service.sh` si trova direttamente, senza sottocartella `installer_docker`.
+
 ```bash
-sudo installer_docker/delete_service.sh
+sudo ./delete_service.sh
 ```
 
 Per eliminare un singolo servizio aggiuntivo:
 
 ```bash
-sudo installer_docker/delete_service.sh --service camera_additional-pippo
+sudo ./delete_service.sh --service camera_additional-pippo
 ```
 
 Per esecuzione non interattiva (skip conferma):
 
 ```bash
-sudo installer_docker/delete_service.sh --yes
+sudo ./delete_service.sh --yes
 ```
 
 Help:
 
 ```bash
-installer_docker/delete_service.sh --help
+./delete_service.sh --help
 ```
 
 ## Note operative

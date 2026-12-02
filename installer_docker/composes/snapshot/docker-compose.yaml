@@ -12,10 +12,17 @@ services:
       - SNAPSHOT_DISK_SPACE=${SNAPSHOT_DISK_SPACE:-10000000}
       - MACHINE=${MACHINE}
     container_name: snapshot_${PROCESS_NAME}
-    restart: unless-stopped
+    restart: "no"
+    profiles: [protected-storage]
+    labels:
+      com.arteco.storage-guard: "true"
     network_mode: "host"
     volumes:
-        - ${SNAPSHOT_PATH}:/snapshot_files
+      - type: bind
+        source: ${SNAPSHOT_PATH}
+        target: /snapshot_files
+        bind:
+          create_host_path: false
     logging:
       driver: "json-file"
       options:

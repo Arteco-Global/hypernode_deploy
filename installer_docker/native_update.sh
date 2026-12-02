@@ -1,6 +1,64 @@
 #!/bin/bash
 
+# Explicit install/update only: refresh the storage integration, or use its cache.
+load_storage_guard() {
+    local directory=/etc/.hypernode/storage-guard
+    local temporary
+    [[ $EUID -eq 0 ]] || { echo "Storage protection requires root." >&2; return 1; }
+    mkdir -p "$directory"
+    temporary=$(mktemp)
+    if curl --connect-timeout 5 --max-time 20 -fsSL "${ABSOLUTE_PATH_BASE}/${DEPLOY_BRANCH}/installer_docker/storage_guard/bootstrap.sh" -o "$temporary"; then
+        bash -n "$temporary" || { rm -f "$temporary"; return 1; }
+        chmod 600 "$temporary"
+        mv "$temporary" "$directory/bootstrap.sh"
+    else
+        rm -f "$temporary"
+        [[ -s "$directory/bootstrap.sh" ]] || return 1
+    fi
+    source "$directory/bootstrap.sh"
+    storage_guard_bootstrap
+}
+
 set -euo pipefail
+
+# Preserve an explicit caller override across sourcing an older installation env.
+AGENT_K_TAG_OVERRIDE="${AGENT_K_TAG:-}"
+AGENT_K_IMAGE_OVERRIDE="${AGENT_K_IMAGE:-}"
+persist_agent_k_tag() {
+    local file="$1"
+    AGENT_K_TAG=$(python3 - "$file" "$AGENT_K_TAG_OVERRIDE" "$AGENT_K_IMAGE_OVERRIDE" "${AGENT_K_TAG:-}" "${AGENT_K_IMAGE:-}" <<'PY_AGENT_TAG'
+import os
+from pathlib import Path
+import re
+import shlex
+import sys
+import tempfile
+path = Path(sys.argv[1])
+def selection(tag, legacy):
+    if tag:
+        return tag
+    if legacy:
+        prefix = 'artecoglobalcompany/agent-k:'
+        if not legacy.startswith(prefix):
+            raise SystemExit('AGENT_K_TAG_REQUIRED')
+        return legacy[len(prefix):]
+    return ''
+tag = selection(sys.argv[2], sys.argv[3]) or selection(sys.argv[4], sys.argv[5]) or 'latest'
+if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag):
+    raise SystemExit('INVALID_AGENT_K_TAG')
+lines = [line for line in path.read_text().splitlines()
+         if not re.match(r'^\s*(?:export\s+)?AGENT_K_(?:TAG|IMAGE)=', line)]
+lines.append('AGENT_K_TAG=' + shlex.quote(tag))
+with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as stream:
+    stream.write('\n'.join(lines) + '\n')
+    temporary = Path(stream.name)
+os.chmod(temporary, 0o600)
+os.replace(temporary, path)
+print(tag)
+PY_AGENT_TAG
+    ) || return 1
+    export AGENT_K_TAG
+}
 
 ENV_FILE="${PWD}/.hypernode-install-env.log"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
@@ -216,8 +274,8 @@ deploy_agent_k() {
 
     mkdir -p "$agent_k_dir" "$data_dir"
 
-    curl -fsSL "$agent_k_compose_url" -o "$compose_file"
-    curl -fsSL "$agent_k_config_example_url" -o "$sample_file"
+    storage_fetch "$agent_k_compose_url" "$compose_file"
+    storage_cached_download "$agent_k_config_example_url" "$sample_file"
 
     if [[ ! -f "$config_file" ]]; then
         mv "$sample_file" "$config_file"
@@ -232,7 +290,8 @@ deploy_agent_k() {
         echo "ℹ️  Preserved existing custom values and added any new default parameters"
     fi
 
-    $COMPOSE_CMD --project-directory "$agent_k_dir" -f "$compose_file" pull
+    storage_pull_images "$compose_file"
+    storage_verify_agent || return 1
     $COMPOSE_CMD --project-directory "$agent_k_dir" -f "$compose_file" up -d --force-recreate
 
     echo "✅ agent-k updated in $agent_k_dir"
@@ -512,36 +571,9 @@ update_server_suite() {
         portbroker
         watchdog
     )
-    local media_services=()
-    local skipped_services=()
-
-    if validate_directory_mount_path "RECORDING_PATH" "${RECORDING_PATH:-}" "warn"; then
-        media_services+=(recording)
-    else
-        skipped_services+=(recording)
-    fi
-
-    if validate_directory_mount_path "SNAPSHOT_PATH" "${SNAPSHOT_PATH:-}" "warn"; then
-        media_services+=(snapshot)
-    else
-        skipped_services+=(snapshot)
-    fi
-
-    echo "▶️  Recreate server core services"
+    # Protected media instances are started independently by their host units.
     $COMPOSE_CMD "${SERVICE_COMPOSE_ARGS[@]}" -f "$TMP_SERVICE_COMPOSE" up -d --force-recreate --remove-orphans "${core_services[@]}"
 
-    if [[ "${#media_services[@]}" -gt 0 ]]; then
-        echo "▶️  Recreate optional media services: ${media_services[*]}"
-        if ! $COMPOSE_CMD "${SERVICE_COMPOSE_ARGS[@]}" -f "$TMP_SERVICE_COMPOSE" up -d --force-recreate "${media_services[@]}"; then
-            echo "⚠️  Optional media services failed to start: ${media_services[*]}"
-            echo "   Fix RECORDING_PATH/SNAPSHOT_PATH in $ENV_FILE and rerun the update for those services."
-        fi
-    fi
-
-    if [[ "${#skipped_services[@]}" -gt 0 ]]; then
-        echo "⚠️  Suite update completed without: ${skipped_services[*]}"
-        echo "   Fix the related mount path variables in $ENV_FILE before retrying those services."
-    fi
 }
 
 sync_env_to_system() {
@@ -706,6 +738,8 @@ sync_env_to_system "$ENV_FILE" || true
 set -a
 source "$ENV_FILE"
 set +a
+persist_agent_k_tag "$ENV_FILE"
+sync_env_to_system "$ENV_FILE"
 
 if command -v docker &> /dev/null && docker compose version &> /dev/null; then
     COMPOSE_CMD="docker compose"
@@ -766,8 +800,9 @@ trap cleanup_tmp EXIT
 TMP_DB_COMPOSE=$(mktemp)
 TMP_SERVICE_COMPOSE=$(mktemp)
 
-curl -fsSL "$DB_COMPOSE_URL" -o "$TMP_DB_COMPOSE"
-curl -fsSL "$SERVICE_COMPOSE_URL" -o "$TMP_SERVICE_COMPOSE"
+load_storage_guard
+storage_fetch "$DB_COMPOSE_URL" "$TMP_DB_COMPOSE"
+storage_fetch "$SERVICE_COMPOSE_URL" "$TMP_SERVICE_COMPOSE"
 
 if [[ "$IGNORE_ENV_VALIDATION" == "true" ]]; then
     echo "⚠️  Env validation skipped by --ignoreValidation."
@@ -787,7 +822,7 @@ pull_images_from_compose() {
     shift
     local images=()
 
-    if ! mapfile -t images < <($COMPOSE_CMD "$@" config --images | awk 'NF'); then
+    if ! mapfile -t images < <($COMPOSE_CMD --profile protected-storage "$@" config --images | awk 'NF'); then
         echo "❌ Failed to resolve images for $label."
         return 1
     fi
@@ -800,7 +835,7 @@ pull_images_from_compose() {
     echo "▶️  Pull $label images"
     for image in "${images[@]}"; do
         echo "   ⬇️  $image"
-        docker pull "$image"
+        docker pull "$image" || { docker image inspect "$image" >/dev/null || return 1; echo "Using cached image $image" >&2; }
     done
 }
 
@@ -847,6 +882,8 @@ remove_legacy_update_cron() {
 
 remove_legacy_update_cron || echo "⚠️ Legacy cron cleanup failed; continuing update." >&2
 
+storage_prepare "$TMP_SERVICE_COMPOSE" ${COMPOSE_PROJECT_NAME:+"$COMPOSE_PROJECT_NAME"}
+
 pull_images_from_compose "database" -f "$TMP_DB_COMPOSE"
 pull_images_from_compose "$SERVICE_NAME" "${SERVICE_COMPOSE_ARGS[@]}" -f "$TMP_SERVICE_COMPOSE"
 
@@ -869,9 +906,14 @@ else
             validate_directory_mount_path "STORAGE_PATH" "${STORAGE_PATH:-}"
             ;;
     esac
-    $COMPOSE_CMD "${SERVICE_COMPOSE_ARGS[@]}" -f "$TMP_SERVICE_COMPOSE" up -d --force-recreate --remove-orphans
+    if [[ "$SERVICE_NAME" != recording && "$SERVICE_NAME" != snapshot ]]; then
+        $COMPOSE_CMD "${SERVICE_COMPOSE_ARGS[@]}" -f "$TMP_SERVICE_COMPOSE" up -d --force-recreate --remove-orphans
+    fi
 fi
 
+python3 /etc/.hypernode/storage-guard/guard.py activate "$TMP_SERVICE_COMPOSE"
+
 deploy_agent_k
+python3 /etc/.hypernode/storage-guard/guard.py wait "$TMP_SERVICE_COMPOSE"
 
 echo "✅ Update completed for $SERVICE_NAME."

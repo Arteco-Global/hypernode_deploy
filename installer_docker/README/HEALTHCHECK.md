@@ -1,6 +1,8 @@
 # HEALTHCHECK (USS)
 
-Script: `installer_docker/uss_healthcheck.sh`
+Script sull'host: `./uss_healthcheck.sh`, eseguito dalla cartella
+`hypernode_deploy`. Nel repository lo script è in
+`installer_docker/uss_healthcheck.sh`; questo prefisso resta negli URL di download.
 
 ## Cosa fa
 - Verifica che Docker sia disponibile e in esecuzione; se trova `.hypernode-install-env.log` lo usa come sorgente primaria per risolvere i nomi templated dei compose e per recuperare parametri installativi utili al check.
@@ -49,3 +51,7 @@ Script: `installer_docker/uss_healthcheck.sh`
 - Se il server non espone la WAN per scelta progettuale, il check WAN può risultare non raggiungibile senza indicare un guasto.
 - In ambienti con DNS non ancora propagato, il controllo certificato può fallire anche se i container sono correttamente avviati.
 - Se `.hypernode-install-env.log` non è presente, alcuni controlli vengono eseguiti in fallback e potrebbero restituire meno dettaglio sul setup originario.
+
+Il controllo storage locale verifica anche le istanze recording/snapshot registrate,
+comprese quelle ferme. La diagnostica non scarica più Compose remoti. Vedere
+[STORAGE_PROTECTION.md](STORAGE_PROTECTION.md) per enrollment e recovery.

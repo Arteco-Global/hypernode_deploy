@@ -1,9 +1,11 @@
 services:
   agent-k:
-    image: ${AGENT_K_IMAGE:-artecoglobalcompany/agent-k:latest}
+    image: artecoglobalcompany/agent-k:${AGENT_K_TAG:-latest}
     container_name: agent-k
     restart: unless-stopped
     volumes:
+      - /etc/.hypernode/storage-guard/graphs:/etc/hypernode-graphs:ro
+      - /run/hypernode-storage:/run/hypernode-storage:ro
       - ${AGENT_K_DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
       - ${AGENT_K_HOME_PATH:-.}:/agent-k-home
     command: ["--config", "/agent-k-home/config.yml"]

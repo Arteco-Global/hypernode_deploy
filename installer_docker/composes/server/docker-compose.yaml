@@ -201,12 +201,19 @@ services:
       - RECORDING_DISK_SPACE=${RECORDING_DISK_SPACE:-10000000}
       - MACHINE=${MACHINE}
     container_name: recording
-    restart: unless-stopped
+    restart: "no"
+    profiles: [protected-storage]
+    labels:
+      com.arteco.storage-guard: "true"
     depends_on:
       webserver:
         condition: service_healthy
     volumes:
-      - ${RECORDING_PATH}:/recording_files
+      - type: bind
+        source: ${RECORDING_PATH}
+        target: /recording_files
+        bind:
+          create_host_path: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     logging:
@@ -227,12 +234,19 @@ services:
       - SNAPSHOT_DISK_SPACE=${SNAPSHOT_DISK_SPACE:-10000000}
       - MACHINE=${MACHINE}
     container_name: snapshot
-    restart: unless-stopped
+    restart: "no"
+    profiles: [protected-storage]
+    labels:
+      com.arteco.storage-guard: "true"
     depends_on:
       webserver:
         condition: service_healthy
     volumes:
-      - ${SNAPSHOT_PATH}:/snapshot_files
+      - type: bind
+        source: ${SNAPSHOT_PATH}
+        target: /snapshot_files
+        bind:
+          create_host_path: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     logging:

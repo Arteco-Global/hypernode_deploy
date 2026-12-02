@@ -1,6 +1,64 @@
 #!/bin/bash
 
+# Explicit install/update only: refresh the storage integration, or use its cache.
+load_storage_guard() {
+    local directory=/etc/.hypernode/storage-guard
+    local temporary
+    [[ $EUID -eq 0 ]] || { echo "Storage protection requires root." >&2; return 1; }
+    mkdir -p "$directory"
+    temporary=$(mktemp)
+    if curl --connect-timeout 5 --max-time 20 -fsSL "${ABSOLUTE_PATH_BASE}/${DEPLOY_BRANCH}/installer_docker/storage_guard/bootstrap.sh" -o "$temporary"; then
+        bash -n "$temporary" || { rm -f "$temporary"; return 1; }
+        chmod 600 "$temporary"
+        mv "$temporary" "$directory/bootstrap.sh"
+    else
+        rm -f "$temporary"
+        [[ -s "$directory/bootstrap.sh" ]] || return 1
+    fi
+    source "$directory/bootstrap.sh"
+    storage_guard_bootstrap
+}
+
 set -euo pipefail
+
+# Preserve an explicit caller override across sourcing an older installation env.
+AGENT_K_TAG_OVERRIDE="${AGENT_K_TAG:-}"
+AGENT_K_IMAGE_OVERRIDE="${AGENT_K_IMAGE:-}"
+persist_agent_k_tag() {
+    local file="$1"
+    AGENT_K_TAG=$(python3 - "$file" "$AGENT_K_TAG_OVERRIDE" "$AGENT_K_IMAGE_OVERRIDE" "${AGENT_K_TAG:-}" "${AGENT_K_IMAGE:-}" <<'PY_AGENT_TAG'
+import os
+from pathlib import Path
+import re
+import shlex
+import sys
+import tempfile
+path = Path(sys.argv[1])
+def selection(tag, legacy):
+    if tag:
+        return tag
+    if legacy:
+        prefix = 'artecoglobalcompany/agent-k:'
+        if not legacy.startswith(prefix):
+            raise SystemExit('AGENT_K_TAG_REQUIRED')
+        return legacy[len(prefix):]
+    return ''
+tag = selection(sys.argv[2], sys.argv[3]) or selection(sys.argv[4], sys.argv[5]) or 'latest'
+if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag):
+    raise SystemExit('INVALID_AGENT_K_TAG')
+lines = [line for line in path.read_text().splitlines()
+         if not re.match(r'^\s*(?:export\s+)?AGENT_K_(?:TAG|IMAGE)=', line)]
+lines.append('AGENT_K_TAG=' + shlex.quote(tag))
+with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as stream:
+    stream.write('\n'.join(lines) + '\n')
+    temporary = Path(stream.name)
+os.chmod(temporary, 0o600)
+os.replace(temporary, path)
+print(tag)
+PY_AGENT_TAG
+    ) || return 1
+    export AGENT_K_TAG
+}
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE=""
@@ -411,7 +469,7 @@ pull_images_from_compose() {
     shift
     local images=()
 
-    if ! mapfile -t images < <($COMPOSE_CMD "$@" config --images | awk 'NF'); then
+    if ! mapfile -t images < <($COMPOSE_CMD --profile protected-storage "$@" config --images | awk 'NF'); then
         echo "❌ Failed to resolve images for $label."
         return 1
     fi
@@ -424,7 +482,7 @@ pull_images_from_compose() {
     echo "▶️  Pull $label images"
     for image in "${images[@]}"; do
         echo "   ⬇️  $image"
-        $DOCKER_CMD pull "$image"
+        $DOCKER_CMD pull "$image" || { $DOCKER_CMD image inspect "$image" >/dev/null || return 1; echo "Using cached image $image" >&2; }
     done
 }
 
@@ -443,8 +501,8 @@ deploy_agent_k() {
 
     mkdir -p "$AGENT_K_DIR" "$data_dir"
 
-    curl -fsSL "$agent_k_compose_url" -o "$compose_file"
-    curl -fsSL "$agent_k_config_example_url" -o "$sample_file"
+    storage_fetch "$agent_k_compose_url" "$compose_file"
+    storage_cached_download "$agent_k_config_example_url" "$sample_file"
 
     if [[ ! -f "$config_file" ]]; then
         mv "$sample_file" "$config_file"
@@ -459,7 +517,8 @@ deploy_agent_k() {
         echo "ℹ️  Preserved existing custom values and added any new default parameters"
     fi
 
-    $COMPOSE_CMD --project-directory "$AGENT_K_DIR" -f "$compose_file" pull
+    storage_pull_images "$compose_file"
+    storage_verify_agent || return 1
     $COMPOSE_CMD --project-directory "$AGENT_K_DIR" -f "$compose_file" up -d --force-recreate
 
     echo "✅ agent-k updated in $AGENT_K_DIR"
@@ -621,7 +680,10 @@ PY
 }
 
 get_running_container_names() {
-    $DOCKER_CMD ps --format '{{.Names}}'
+    $DOCKER_CMD ps -a --format '{{.Names}}'
+    if [[ -f /etc/.hypernode/storage-guard/guard.py ]]; then
+        python3 /etc/.hypernode/storage-guard/guard.py list
+    fi
 }
 
 collect_env_files_from_running_containers() {
@@ -702,6 +764,8 @@ update_with_env_file() {
         set -a
         source "$env_file"
         set +a
+        persist_agent_k_tag "$env_file"
+        sync_env_to_system "$env_file"
 
         DB_PORT="${DB_PORT:-27017}"
         DOCKER_TAG="${DOCKER_TAG:-latest}"
@@ -775,14 +839,17 @@ update_with_env_file() {
         }
         trap cleanup_tmp EXIT
 
-        curl -fsSL "$db_compose_url" -o "$tmp_db_compose"
-        curl -fsSL "$service_compose_url" -o "$tmp_service_compose"
+        load_storage_guard
+        storage_fetch "$db_compose_url" "$tmp_db_compose"
+        storage_fetch "$service_compose_url" "$tmp_service_compose"
 
         if [[ "$IGNORE_ENV_VALIDATION" == "true" ]]; then
             echo "⚠️  Env validation skipped (--ignoreValidation)."
         else
             validate_required_envs_for_compose "$env_file" "$tmp_db_compose" "$tmp_service_compose"
         fi
+
+        storage_prepare "$tmp_service_compose"
 
         pull_images_from_compose "database" -f "$tmp_db_compose"
         pull_images_from_compose "$service_name" -f "$tmp_service_compose"
@@ -792,9 +859,13 @@ update_with_env_file() {
         wait_for_tcp_port "database" "127.0.0.1" "${DB_PORT:-27017}"
 
         echo "▶️  Recreate $service_name"
-        $COMPOSE_CMD -f "$tmp_service_compose" up -d --force-recreate --remove-orphans
+        if [[ "$service_name" != recording && "$service_name" != snapshot ]]; then
+            $COMPOSE_CMD -f "$tmp_service_compose" up -d --force-recreate --remove-orphans
+        fi
 
+        python3 /etc/.hypernode/storage-guard/guard.py activate "$tmp_service_compose"
         deploy_agent_k
+        python3 /etc/.hypernode/storage-guard/guard.py wait "$tmp_service_compose"
 
         echo "✅ Update completed for $service_name."
     )
@@ -879,6 +950,12 @@ else
     done < <(collect_env_files_from_running_containers)
 fi
 
+update_failed=0
 for env_path in "${env_files[@]}"; do
-    update_with_env_file "$env_path" "$SERVICE_OVERRIDE"
+    set +e
+    ( set -e; update_with_env_file "$env_path" "$SERVICE_OVERRIDE" )
+    result=$?
+    set -e
+    [[ $result -eq 0 ]] || update_failed=1
 done
+exit "$update_failed"

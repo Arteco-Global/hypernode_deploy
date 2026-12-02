@@ -341,6 +341,9 @@ delete_additional_service() {
         done < <(collect_named_volumes_from_container "$db_container")
     fi
 
+    if [[ -f /etc/.hypernode/storage-guard/guard.py ]]; then
+        python3 /etc/.hypernode/storage-guard/guard.py remove "$service_container" || return 1
+    fi
     remove_container_if_exists "$service_container"
     remove_container_if_exists "$db_container"
 

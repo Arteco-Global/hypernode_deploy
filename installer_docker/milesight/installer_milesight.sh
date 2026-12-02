@@ -247,6 +247,12 @@ installLocalDb() {
 
 additionalServiceInstall() {
     local SERVICE_NAME=$1
+    case "$SERVICE_NAME" in
+        server|recording|snapshot)
+            echo 'Use installer.sh/native_update.sh/native_service_update.sh: storage protection requires the supported installer.' >&2
+            return 1
+            ;;
+    esac
     local TYPE_OF_INSTALL=${2:-"install"} 
     local REMOTE_COMPOSE_PATH="$SERVICE_NAME/docker-compose.yaml"
     local COMPOSE_FILE_LOCAL="$COMPOSE_CACHE_DIR/${SERVICE_NAME//\//_}-docker-compose.yaml"

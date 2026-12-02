@@ -1,10 +1,29 @@
 #!/bin/bash
 
+# Explicit install/update only: refresh the storage integration, or use its cache.
+load_storage_guard() {
+    local directory=/etc/.hypernode/storage-guard
+    local temporary
+    [[ $EUID -eq 0 ]] || { echo "Storage protection requires root." >&2; return 1; }
+    mkdir -p "$directory"
+    temporary=$(mktemp)
+    if curl --connect-timeout 5 --max-time 20 -fsSL "${ABSOLUTE_PATH_BASE}/${DEPLOY_BRANCH}/installer_docker/storage_guard/bootstrap.sh" -o "$temporary"; then
+        bash -n "$temporary" || { rm -f "$temporary"; return 1; }
+        chmod 600 "$temporary"
+        mv "$temporary" "$directory/bootstrap.sh"
+    else
+        rm -f "$temporary"
+        [[ -s "$directory/bootstrap.sh" ]] || return 1
+    fi
+    source "$directory/bootstrap.sh"
+    storage_guard_bootstrap
+}
+
 # LOCAL INSTALLER TEST |
 
 # Global vars
 SCRIPT_DIR=$(dirname "$0") #local path
-DEPLOY_BRANCH="main"
+DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 ABSOLUTE_PATH_BASE="https://raw.githubusercontent.com/Arteco-Global/hypernode_deploy/refs/heads"
 ABSOLUTE_PATH="$ABSOLUTE_PATH_BASE/$DEPLOY_BRANCH/installer_docker/composes"
 
@@ -143,7 +162,20 @@ export MACHINE
 if [[ ! -f "$MACHINE_FILE_LOCAL" ]]; then
     write_machine_json "$MACHINE_FILE_LOCAL" "$MACHINE" || true
 fi
+if [[ -z "${AGENT_K_TAG:-}" && -n "${AGENT_K_IMAGE:-}" ]]; then
+    case "$AGENT_K_IMAGE" in
+        artecoglobalcompany/agent-k:*) AGENT_K_TAG="${AGENT_K_IMAGE#artecoglobalcompany/agent-k:}" ;;
+        *) echo 'AGENT_K_TAG_REQUIRED' >&2; exit 1 ;;
+    esac
+fi
+export AGENT_K_TAG="${AGENT_K_TAG:-latest}"
+if [[ ! "$AGENT_K_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+    echo 'INVALID_AGENT_K_TAG' >&2
+    exit 1
+fi
+
 ENV_VARS=(
+    AGENT_K_TAG
     SSL_PORT
     DOCKER_TAG
     MACHINE
@@ -158,10 +190,12 @@ ENV_VARS=(
     LICENSE_PROVIDER_URL
     RECORDING_PATH
     RECORDING_DISK_SPACE
+    RECORDING_FILESYSTEM_UUID
     STORAGE_PATH
     STORAGE_DISK_SPACE
     SNAPSHOT_PATH
     SNAPSHOT_DISK_SPACE
+    SNAPSHOT_FILESYSTEM_UUID
     DB_USERNAME
     DB_PASSWORD
     DB_PORT
@@ -242,13 +276,13 @@ deployAgentK() {
 
     mkdir -p "$agent_k_dir" "$data_dir" || return 1
 
-    if ! curl -fsSL "$agent_k_compose_url" -o "$compose_file"; then
+    if ! storage_fetch "$agent_k_compose_url" "$compose_file"; then
         printf "\n❌ Failed to download agent-k compose from %s\n" "$agent_k_compose_url"
         return 1
     fi
 
     if [[ ! -f "$config_file" ]]; then
-        if ! curl -fsSL "$agent_k_config_example_url" -o "$config_file"; then
+        if ! storage_cached_download "$agent_k_config_example_url" "$config_file"; then
             printf "\n❌ Failed to download agent-k config sample from %s\n" "$agent_k_config_example_url"
             return 1
         fi
@@ -257,9 +291,9 @@ deployAgentK() {
         printf "\nKeeping existing agent-k config at %s\n" "$config_file"
     fi
 
-    execute_command "$COMPOSE_CMD --project-directory \"$agent_k_dir\" -f \"$compose_file\" pull" \
-        "Pulling latest images for agent-k" || return 1
+    storage_pull_images "$compose_file" || return 1
 
+    storage_verify_agent || return 1
     execute_command "$COMPOSE_CMD --project-directory \"$agent_k_dir\" -f \"$compose_file\" up -d --force-recreate" \
         "Installing/updating agent-k" || return 1
 
@@ -589,8 +623,12 @@ installLocalDb() {
 
     printf "\nDatabase name: "$ABSOLUTE_PATH/database/docker-compose.yaml""
 
-    execute_command "$COMPOSE_CMD -f <(curl -sSL "$ABSOLUTE_PATH/database/docker-compose.yaml") up -d --build --remove-orphans" \
-        "Installing local database" || return 1
+    local db_compose
+    db_compose=$(mktemp)
+    storage_fetch "$ABSOLUTE_PATH/database/docker-compose.yaml" "$db_compose" || return 1
+    storage_pull_images "$db_compose" || return 1
+    $COMPOSE_CMD -f "$db_compose" up -d --remove-orphans --pull never || return 1
+    rm -f "$db_compose"
     wait_for_tcp_port "database" "127.0.0.1" "${DB_PORT:-27017}" || return 1
 
     return 0
@@ -600,6 +638,9 @@ additionalServiceInstall() {
     local SERVICE_NAME=$1
     local TYPE_OF_INSTALL=${2:-"install"} 
     local COMPOSE_FILE="$ABSOLUTE_PATH/$SERVICE_NAME/docker-compose.yaml"
+    local LOCAL_COMPOSE
+    load_storage_guard || return 1
+    LOCAL_COMPOSE=$(mktemp)
 
     if [ "$TYPE_OF_INSTALL" == "update" ]; then
         if reuseExistingDbPort "$DB_NAME"; then
@@ -612,37 +653,41 @@ additionalServiceInstall() {
         getFirstDbPortFree
     fi
 
-    installLocalDb
+    log_install_env
+    installLocalDb || return 1
+    storage_fetch "$COMPOSE_FILE" "$LOCAL_COMPOSE" || return 1
+    storage_prepare "$LOCAL_COMPOSE" || return 1
 
 
     printf "\nInstalling '$SERVICE_NAME'"
 
 
-    if [ "$SERVICE_NAME" != "server" ] ; then
-    
-        printf "\nInstalling additional database for $SERVICE_NAME"
-        execute_command "$COMPOSE_CMD -f <(curl -sSL "$ABSOLUTE_PATH/database/docker-compose.yaml") up -d --build --remove-orphans --pull always" 
 
-    fi
 
  
     if [ "$TYPE_OF_INSTALL" == "update" ]; then
         printf "\nUpdating service: $SERVICE_NAME"
 
-        execute_command "$COMPOSE_CMD -f  <(curl -sSL "$COMPOSE_FILE") pull" \
-            "Pulling latest images for $SERVICE_NAME" || return 1
+        storage_pull_images "$LOCAL_COMPOSE" || return 1
 
-        execute_command "$COMPOSE_CMD -f  <(curl -sSL "$COMPOSE_FILE") down" \
+        execute_command "$COMPOSE_CMD -f \"$LOCAL_COMPOSE\" down" \
             "Stopping and removing containers for $SERVICE_NAME" || return 1
 
         execute_command "docker image prune -f >/dev/null 2>&1" \
             "Pruning Docker images" || return 1
     fi
 
-    execute_command "$COMPOSE_CMD -f <(curl -sSL "$COMPOSE_FILE") up -d --build --remove-orphans --pull always" \
+    storage_pull_images "$LOCAL_COMPOSE" || return 1
+
+    if [[ "$SERVICE_NAME" != recording && "$SERVICE_NAME" != snapshot ]]; then
+    execute_command "$COMPOSE_CMD -f \"$LOCAL_COMPOSE\" up -d --build --remove-orphans --pull never" \
         "Installing/updating service: $SERVICE_NAME" || return 1
 
+    fi
+    python3 /etc/.hypernode/storage-guard/guard.py activate "$LOCAL_COMPOSE" || return 1
     deployAgentK || return 1
+    python3 /etc/.hypernode/storage-guard/guard.py wait "$LOCAL_COMPOSE" || return 1
+    rm -f "$LOCAL_COMPOSE"
 
     printf "\nInstallation/Update completed for $SERVICE_NAME."
 
@@ -1206,6 +1251,9 @@ dockerNuke() {
         printf "\nStopping and removing all containers, images, networks, and volumes...\n"
 
         # Stop containers
+        if [[ -f /etc/.hypernode/storage-guard/guard.py ]]; then
+            python3 /etc/.hypernode/storage-guard/guard.py remove -- --all || return 1
+        fi
         execute_command "docker stop \$(docker ps -q) >/dev/null 2>&1" \
             "Stopping containers" || return 1
 

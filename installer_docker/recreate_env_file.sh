@@ -192,6 +192,13 @@ get_image_tag() {
 }
 
 get_mount_source() {
+  if [[ -f /etc/.hypernode/storage-guard/guard.py ]]; then
+    local original
+    if original=$(python3 /etc/.hypernode/storage-guard/guard.py path "$1" 2>/dev/null); then
+      printf '%s' "$original"
+      return 0
+    fi
+  fi
   local container="$1"
   local dest="$2"
   docker inspect -f "{{range .Mounts}}{{if eq .Destination \"${dest}\"}}{{.Source}}{{end}}{{end}}" "$container" 2>/dev/null || true

@@ -31,6 +31,7 @@ DB_PORT=""
 DB_NAME=""
 DB_CONTAINER=""
 ENV_LOG_FILE=""
+STORAGE_CHECK_FAILED=0
 
 declare -A INSTALL_ENV=()
 
@@ -264,32 +265,13 @@ resolve_compose_value() {
 }
 
 download_compose_sources() {
-  local idx file url tmp
-
-  for idx in "${!COMPOSE_FILES[@]}"; do
-    file="${COMPOSE_FILES[$idx]}"
-    url="${COMPOSE_URLS[$idx]}"
-
-    tmp=$(mktemp)
-    if curl -fsSL "$url" -o "$tmp"; then
-      COMPOSE_SOURCES+=("$tmp")
-      TMP_COMPOSES+=("$tmp")
-      info "Compose scaricato da $url"
-    else
-      warn "Impossibile scaricare il compose da $url"
-      rm -f "$tmp"
-    fi
-
-    if [[ -f "$file" ]]; then
-      COMPOSE_SOURCES+=("$file")
-      info "Compose locale disponibile: $file"
-    fi
+  # Diagnostics must inspect the installed version, never download a newer one.
+  local file
+  for file in "${COMPOSE_FILES[@]}"; do
+    [[ ! -f "$file" ]] || COMPOSE_SOURCES+=("$file")
   done
-
-  if [[ ${#COMPOSE_SOURCES[@]} -eq 0 ]]; then
-    warn "Nessun compose disponibile (né remoto né locale)."
-  fi
 }
+
 
 dedupe_array() {
   local -n arr_ref=$1
@@ -957,6 +939,12 @@ for compose in "${COMPOSE_SOURCES[@]:-}"; do
 done
 dedupe_array CONTAINERS
 check_container_statuses || true
+if [[ -f /etc/.hypernode/storage-guard/guard.py ]]; then
+  if ! python3 /etc/.hypernode/storage-guard/guard.py check; then
+    warn "Storage protection reports blocked services."
+    STORAGE_CHECK_FAILED=1
+  fi
+fi
 
 section "2) DATABASE"
 find_database_port || true
@@ -1055,3 +1043,5 @@ if [[ -n "$WAN_HOST" && -n "$SITE_PORT" && "$SITE_PORT" != "n/d" ]]; then
     info "Certificato WAN non verificato: endpoint non raggiungibile."
   fi
 fi
+
+exit "$STORAGE_CHECK_FAILED"

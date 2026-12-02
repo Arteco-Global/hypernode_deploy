@@ -18,8 +18,9 @@ Gli script coinvolti sono:
 
 ## Prima esecuzione (setup)
 
-1. Copia i tre script nella directory `~/installer_docker/` e rendili eseguibili:
+1. Copia i tre script nella directory `~/hypernode_deploy/` dell’host, entra nella directory e rendili eseguibili:
    ```bash
+   cd ~/hypernode_deploy
    chmod +x dump-container-versions.sh check-container-updates.sh run-hypernode-update-check.sh
    ```
 2. Lancia `run-hypernode-update-check.sh` fornendo credenziali, parametri licensing e intervallo:
@@ -43,9 +44,10 @@ Gli script coinvolti sono:
 
 ## Esecuzioni pianificate
 
-- Cron richiama lo script ogni minuto:
+- Cron richiama lo script ogni minuto (nell’esempio la directory host è
+  `/home/arteco/hypernode_deploy`; adattare il percorso alla macchina):
   ```bash
-  /bin/bash -lc '"/home/arteco/installer_docker/run-hypernode-update-check.sh" --use-config'
+  /bin/bash -lc '"/home/arteco/hypernode_deploy/run-hypernode-update-check.sh" --use-config'
   ```
 - Ad ogni invocazione lo script:
   - carica credenziali, parametri licensing e intervallo dal file di configurazione,
