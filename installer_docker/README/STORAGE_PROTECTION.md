@@ -175,3 +175,27 @@ blocks startup until the bind exposes that UUID. Duplicate targets and cyclic
 bind chains are rejected. `/dev/disk/by-uuid/...` sources are resolved from their
 persistent identifier without probing an absent device. No mount entries are
 modified and `nofail` is retained.
+
+## Local desktop installations (including Windows)
+
+The shared server/recording/snapshot Compose templates use ordinary startup:
+no protected profile or guard label, `restart: unless-stopped`, and the selected
+local data paths. They are not the runtime configuration for guarded Linux hosts.
+Linux install/update runs `guard.py prepare` before starting the suite; this
+adds the protected profile and label, sets `restart: no`, and replaces data binds
+with private guarded mounts in the cached project. Boot/recovery uses that cache.
+Do not start the unprepared shared template manually on a guarded Linux host.
+
+The local Electron installer requires Docker Compose v2 with JSON config output.
+During explicit install/update it saves dependency-only manifests under
+`<agent-k home>/graphs`, preserving separate projects and excluding credentials.
+It uses `agent-k/compose.local.yml`, with `HYPERNODE_STORAGE_MODE=local` and
+`HYPERNODE_COMPOSE_PATH=/agent-k-home/graphs`; no systemd or storage socket is used.
+Agent-k restarts ordinary media containers directly. Explicitly guard-labelled
+containers always require the guard, even in local mode. The server Compose for
+agent-k remains `agent-k/compose.yml`, with guarded mode (also the code default).
+Neither agent-k mode downloads configuration during startup or remediation.
+
+Publish the compatible agent-k image and both Compose variants before using the
+updated installer. Validate install, update and Docker Desktop restart on Windows;
+tests on other platforms do not replace that end-to-end check.

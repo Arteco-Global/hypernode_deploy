@@ -39,6 +39,13 @@ for service in ('server', 'recording', 'snapshot'):
              patch.object(g, 'expected', return_value='expected-uuid'), \
              patch.object(g, 'mount_info', return_value={'uuid': 'expected-uuid'}):
             original = json.loads(commands('docker', 'compose', '--profile', '*', '-f', str(candidate), 'config', '--format', 'json'))
+            ordinary = json.loads(commands('docker', 'compose', '-f', str(candidate), 'config', '--format', 'json'))
+            for media in ('recording', 'snapshot'):
+                if media in original['services']:
+                    assert media in ordinary['services']
+                    assert ordinary['services'][media]['restart'] == 'unless-stopped'
+                    assert not ordinary['services'][media].get('profiles')
+                    assert 'com.arteco.storage-guard' not in ordinary['services'][media].get('labels', {})
             enrolled = g.prepare(str(candidate), 'verification')
             result = json.loads(commands('docker', 'compose', '--profile', '*', '-f', str(candidate), 'config', '--format', 'json'))
             for rec in enrolled:

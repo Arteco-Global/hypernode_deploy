@@ -3,6 +3,8 @@ services:
     image: artecoglobalcompany/agent-k:${AGENT_K_TAG:-latest}
     container_name: agent-k
     restart: unless-stopped
+    environment:
+      HYPERNODE_STORAGE_MODE: guarded
     volumes:
       - /etc/.hypernode/storage-guard/graphs:/etc/hypernode-graphs:ro
       - /run/hypernode-storage:/run/hypernode-storage:ro

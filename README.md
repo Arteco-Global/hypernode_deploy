@@ -48,6 +48,44 @@ not a subdirectory on the host.
 - When distributing the platform without the Arteco server package, consult `ffmpeg/ffmpeg.md` to obtain compatible ffmpeg binaries.
 - For storage-related incidents where `recording` or `snapshot` start writing to the root filesystem, use the recovery playbook in `installer_docker/README/ROOT_FULL_RECORDING_SNAPSHOT_PLAYBOOK.md`.
 
+## Storage-guard
+
+La cartella `/etc/.hypernode/storage-guard` sull'host contiene **il controllo dello
+storage e la configurazione locale necessaria per ripartire senza Internet**.
+Protegge i servizi recording e snapshot verificando il filesystem prima dell'avvio.
+
+| File/cartella | A cosa serve |
+|---|---|
+| **`bootstrap.sh`** | Usato durante installazione e aggiornamento: prepara/aggiorna il controllo storage, gestisce i download con fallback alla cache e verifica la compatibilità dell'immagine `agent-k`. Non viene eseguito al reboot. |
+| **`guard.py`** | È il componente operativo sull'host. Verifica gli UUID, prepara i bind protetti, avvia e supervisiona recording/snapshot, gestisce retry e recovery e riceve le richieste di restart da `agent-k`. Anche il comando `check` esegue questo file. |
+| **`downloads/`** | Cache dei file scaricati dalle procedure esplicite di installazione/update. Se un download non riesce, permette di riutilizzare una copia già disponibile. I nomi sono hash dell'URL, quindi branch differenti hanno cache distinte. |
+| **`instances/`** | Registro delle singole istanze protette: nome container, path originale, UUID atteso, progetto di appartenenza e stato abilitato/sospeso. Può contenere anche i dati verificati di `.hypebundle`. **È qui che rimane memorizzato quale disco deve usare ciascun servizio.** |
+| **`projects/`** | Compose locali con le variabili già risolte. Contengono i bind protetti e gli identificativi delle immagini installate: vengono usati per avvio e ricreazione senza download. Possono contenere credenziali applicative, quindi sono protetti. |
+| **`graphs/`** | Manifest delle dipendenze fra servizi, letti da `agent-k` per ordinare i restart a cascata. Contengono nomi, dipendenze e parametri temporali degli healthcheck, senza gli env applicativi. |
+
+**Al reboot**, systemd avvia `guard.py`, che legge `instances/`, controlla i
+filesystem e usa il Compose in `projects/` per avviare ogni servizio valido.
+`agent-k` legge invece `graphs/`. Avvio, restart e recovery non scaricano nuove
+versioni: i download avvengono soltanto durante installazione/update espliciti.
+
+Le registrazioni **non vengono salvate in questa cartella**: restano sul disco
+dati configurato. I mount tecnici e il socket di comunicazione vengono ricreati
+sotto `/run/hypernode-storage`.
+
+I file con suffisso **`.previous`** sono copie della versione precedente conservate
+durante una sostituzione; non vengono ripristinate automaticamente.
+
+Per verificare lo stato sull'host:
+
+```bash
+sudo python3 /etc/.hypernode/storage-guard/guard.py check
+```
+
+Documentazione nel repository:
+
+- [Procedura di migrazione per il supporto e casi «Cosa fare se…»](installer_docker/README/MIGRAZIONE_STORAGE_SUPPORTO.md).
+- [Dettagli tecnici e collaudo](installer_docker/README/STORAGE_PROTECTION.md).
+
 ## Support
 
 For assistance or licensing questions, contact Arteco Global through the usual support channels or your Arteco representative.

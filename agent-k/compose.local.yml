@@ -1,0 +1,12 @@
+services:
+  agent-k:
+    image: artecoglobalcompany/agent-k:${AGENT_K_TAG:-latest}
+    container_name: agent-k
+    restart: unless-stopped
+    environment:
+      HYPERNODE_STORAGE_MODE: local
+      HYPERNODE_COMPOSE_PATH: /agent-k-home/graphs
+    volumes:
+      - ${AGENT_K_DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+      - ${AGENT_K_HOME_PATH:-.}:/agent-k-home
+    command: ["--config", "/agent-k-home/config.yml"]
