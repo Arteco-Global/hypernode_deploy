@@ -962,6 +962,165 @@
           }
         ]
       }
+    },
+    {
+      "run_id": 50069038297,
+      "run_number": 486,
+      "run_attempt": 1,
+      "run_url": "https://github.com/Arteco-Global/hypernode_deploy/actions/runs/50069038297",
+      "workflow_name": "Push USee Images",
+      "workflow_path": ".github/workflows/push_on_demand_split_native.yml",
+      "created_at": "2026-12-17T13:54:31Z",
+      "updated_at": "2026-12-17T13:59:15Z",
+      "conclusion": null,
+      "tag": "latest",
+      "requested_services": [
+        "all"
+      ],
+      "resolution_mode": "strict",
+      "resolution_status": "exact",
+      "baseline_run_number": 420,
+      "backend": {
+        "repository": "Arteco-Global/hypernode-server",
+        "branch": "main",
+        "sha": "2ac287b",
+        "previous_sha": "e094ab0",
+        "tracked_in_run": true,
+        "comparison_status": "ok",
+        "prs": [
+          {
+            "number": 245,
+            "title": "Ast 7111 peripherals",
+            "branch": "AST-7111_peripherals",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/245",
+            "merged_at": "2026-11-30T09:28:17Z"
+          },
+          {
+            "number": 246,
+            "title": "Migliorato il log sul ping delle telecamere. Corretto bug sul restart\u2026",
+            "branch": "streamer_service_worker_fix",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/246",
+            "merged_at": "2026-11-30T15:16:08Z"
+          },
+          {
+            "number": 247,
+            "title": "Ast 7307 fix abilita disabilita profili",
+            "branch": "AST-7307_fix_abilita_disabilita_profili",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/247",
+            "merged_at": "2026-12-02T16:21:39Z"
+          },
+          {
+            "number": 248,
+            "title": "AST-7325 - CVE 3-12-26 ",
+            "branch": "AST-7325_CVE_3_12_26",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/248",
+            "merged_at": "2026-12-03T13:21:18Z"
+          },
+          {
+            "number": 249,
+            "title": "fix cve 9-12 AST-7332",
+            "branch": "AST-7332_cve_9_12",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/249",
+            "merged_at": "2026-12-09T08:48:50Z"
+          },
+          {
+            "number": 250,
+            "title": "Revert PR per audit",
+            "branch": "revert_AST-7332",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/250",
+            "merged_at": "2026-12-09T16:00:43Z"
+          },
+          {
+            "number": 251,
+            "title": "Ast 6959 2n -> RC",
+            "branch": "AST-6959_2n",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/251",
+            "merged_at": "2026-12-15T15:12:37Z"
+          },
+          {
+            "number": 252,
+            "title": "RC->Main (Denver)",
+            "branch": "release_candidate",
+            "url": "https://github.com/Arteco-Global/hypernode-server/pull/252",
+            "merged_at": "2026-12-17T09:58:03Z"
+          }
+        ]
+      },
+      "configurator": {
+        "repository": "Arteco-Global/hypernode_server_gui",
+        "branch": "main",
+        "sha": "bbcd3af",
+        "previous_sha": "8d2d5d7",
+        "tracked_in_run": true,
+        "comparison_status": "ok",
+        "prs": [
+          {
+            "number": 299,
+            "title": "AST-7256",
+            "branch": "audit_gate",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/299",
+            "merged_at": "2026-11-18T09:58:27Z"
+          },
+          {
+            "number": 300,
+            "title": "AST-7272 - Update i18next to patched 26.x in both workspaces",
+            "branch": "codex/i18next-security",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/300",
+            "merged_at": "2026-11-24T09:57:06Z"
+          },
+          {
+            "number": 301,
+            "title": "Ast 7111 peripherals",
+            "branch": "AST-7111_peripherals",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/301",
+            "merged_at": "2026-11-30T09:27:51Z"
+          },
+          {
+            "number": 302,
+            "title": "AST-7310",
+            "branch": "AST-7310",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/302",
+            "merged_at": "2026-12-01T08:10:55Z"
+          },
+          {
+            "number": 303,
+            "title": "AST-7314",
+            "branch": "AST-7314",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/303",
+            "merged_at": "2026-12-02T09:19:21Z"
+          },
+          {
+            "number": 304,
+            "title": "Ast 7307 fix abilita disabilita profili",
+            "branch": "AST-7307_fix_abilita_disabilita_profili",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/304",
+            "merged_at": "2026-12-02T16:17:20Z"
+          },
+          {
+            "number": 305,
+            "title": "Ast 6959 2n -> rc",
+            "branch": "AST-6959_2n",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/305",
+            "merged_at": "2026-12-15T15:12:42Z"
+          },
+          {
+            "number": 307,
+            "title": "RC->Main (Denver)",
+            "branch": "release_candidate",
+            "url": "https://github.com/Arteco-Global/hypernode_server_gui/pull/307",
+            "merged_at": "2026-12-17T09:57:55Z"
+          }
+        ]
+      },
+      "export": {
+        "repository": "Arteco-Global/arteco-export-service",
+        "branch": "main",
+        "sha": "4ef694f",
+        "previous_sha": "4ef694f",
+        "tracked_in_run": true,
+        "comparison_status": "ok",
+        "prs": []
+      }
     }
   ]
 }
