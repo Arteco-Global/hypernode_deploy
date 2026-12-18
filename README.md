@@ -83,6 +83,7 @@ sudo python3 /etc/.hypernode/storage-guard/guard.py check
 
 Documentazione nel repository:
 
+- [Storage Guard – requisiti, installazione, funzionamento e limiti](installer_docker/README/STORAGE_GUARD.md).
 - [Procedura di migrazione per il supporto e casi «Cosa fare se…»](installer_docker/README/MIGRAZIONE_STORAGE_SUPPORTO.md).
 - [Dettagli tecnici e collaudo](installer_docker/README/STORAGE_PROTECTION.md).
 
