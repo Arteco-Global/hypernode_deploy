@@ -1,0 +1,22 @@
+# uSS installer for Red Hat Enterprise Linux 10.3
+
+This is a self-contained RHEL variant of `installer_docker`. Run the main
+installer as root:
+
+```bash
+sudo ./installer.sh
+```
+
+The installer installs Docker Engine, Buildx and Docker Compose v2 from
+Docker's RHEL RPM repository when Docker is absent. It also enables and starts
+the Docker service.
+
+Persistent recording, snapshot and storage bind mounts use `selinux: Z` so
+they work with SELinux enforcing. Each configured data directory must be
+dedicated to its container; do not share it with another container or host
+service. Open the required application ports with `firewalld` according to the
+deployment's network policy.
+
+The scripts download updates and compose files from
+`installer_docker_for_RHEL`, keeping this variant separate from the Ubuntu
+installer.

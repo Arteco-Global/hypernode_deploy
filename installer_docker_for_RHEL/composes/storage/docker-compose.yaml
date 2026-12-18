@@ -1,0 +1,27 @@
+name: storage_${PROCESS_NAME}
+
+services:
+  storage:
+    image: artecoglobalcompany/usee_media_storage:${DOCKER_TAG:-latest}
+    environment:
+      - RABBITMQ_URI=${RMQ}
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@127.0.0.1:${DB_PORT}/storage_${PROCESS_NAME}?authSource=admin
+      - SRV_INST_NAME=storage_${PROCESS_NAME}
+      - STORAGE_PATH=/storage_files
+      - STORAGE_DISK_SPACE=${STORAGE_DISK_SPACE:-10000000}
+      - MACHINE=${MACHINE}
+    container_name: storage_${PROCESS_NAME}
+    restart: unless-stopped
+    network_mode: "host"
+    volumes:
+      - type: bind
+        source: ${STORAGE_PATH}
+        target: /storage_files
+        bind:
+          create_host_path: true
+          selinux: Z
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"

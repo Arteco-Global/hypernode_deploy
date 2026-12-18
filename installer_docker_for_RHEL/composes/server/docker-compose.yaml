@@ -1,0 +1,424 @@
+services:
+  messagebroker:
+    image: artecoglobalcompany/usee_message_broker:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-hypernode}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-hypernode}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+    container_name: messagebroker
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  watchdog:
+    image: artecoglobalcompany/usee_watchdog:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/watchdog-db?authSource=admin
+      - GATEWAY_URI=ws://webserver
+      - MACHINE=${MACHINE}
+    container_name: watchdog
+    restart: unless-stopped
+    depends_on:
+      messagebroker:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  gateway:
+    image: artecoglobalcompany/usee_suite_manager:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/gateway-db?authSource=admin
+      - SERVER_TIMEZONE=${SERVER_TIMEZONE:-Europe/Rome}
+      - SERVER_NAME=${SERVER_NAME:-Hypernode Server}
+      - MACHINE=${MACHINE} # used to indentify a specific installation
+      - BACKUPS_PATH=/data/gateway/backups
+      - LICENSE_PROVIDER_URL=${LICENSE_PROVIDER_URL}
+      - HYPERNODE_SERVER_SECRET=${MACHINE} # used for the capcha generation
+    container_name: gateway
+    restart: unless-stopped
+    depends_on:
+      watchdog:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const http=require('http');const port=process.env.MS_GATEWAY_SERVICE_PORT || 5001;const req=http.get({host:'127.0.0.1',port,path:'/health/ready'},res=>process.exit(res.statusCode===200?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});"
+        ]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+      start_period: 60s
+    volumes:
+      - gateway_config:/data/gateway
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  configurator:
+    image: artecoglobalcompany/usee_configurator:${DOCKER_TAG:-latest}
+    container_name: configurator
+    networks:
+      - hypernode-net
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  export:
+    image: artecoglobalcompany/arteco-export-service:${DOCKER_TAG:-latest}
+    container_name: export
+    networks:
+      - hypernode-net
+    restart: unless-stopped
+    depends_on:
+      configurator:
+        condition: service_started
+    ports:
+      - "5500:5500"
+    environment:
+      - PORT=5500
+      - LOCAL_DB_CONNECTION=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/exports?authSource=admin
+      - REACT_APP_EXPORTS_TIMEZONE=${SERVER_TIMEZONE:-Europe/Rome}
+    volumes:
+      - arteco_exports:/home/node/arteco-export-service/exports
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  webserver:
+    image: artecoglobalcompany/usee_web_server:${DOCKER_TAG:-latest}
+    container_name: webserver
+    networks:
+      - hypernode-net
+    restart: unless-stopped
+    depends_on:
+      export:
+        condition: service_started
+    ports:
+      - "8181:80"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  camera:
+    image: artecoglobalcompany/usee_live_streamer:${DOCKER_TAG:-latest}
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@127.0.0.1:5672
+      - GATEWAY_URI=ws://127.0.0.1:8181
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@127.0.0.1:${DB_PORT:-27017}/camera-db?authSource=admin
+      - MACHINE=${MACHINE}
+    container_name: camera
+    restart: unless-stopped
+    network_mode: "host"
+    depends_on:
+      webserver:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  auth:
+    image: artecoglobalcompany/usee_id_verifier:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/auth-db?authSource=admin
+      - MACHINE=${MACHINE}
+    container_name: auth
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  recording:
+    image: artecoglobalcompany/usee_media_recorder:${DOCKER_TAG:-latest}
+    networks:
+       - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/recording-db?authSource=admin
+      - GATEWAY_URI=ws://webserver
+      - RECORDING_PATH=/recording_files
+      - RECORDING_DISK_SPACE=${RECORDING_DISK_SPACE:-10000000}
+      - MACHINE=${MACHINE}
+    container_name: recording
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ${RECORDING_PATH}
+        target: /recording_files
+        bind:
+          create_host_path: true
+          selinux: Z
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  snapshot:
+    image: artecoglobalcompany/usee_snapshot_recorder:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/snapshot-db?authSource=admin
+      - GATEWAY_URI=ws://webserver
+      - SNAPSHOT_PATH=/snapshot_files
+      - SNAPSHOT_DISK_SPACE=${SNAPSHOT_DISK_SPACE:-10000000}
+      - MACHINE=${MACHINE}
+    container_name: snapshot
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ${SNAPSHOT_PATH}
+        target: /snapshot_files
+        bind:
+          create_host_path: true
+          selinux: Z
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  event:
+    image: artecoglobalcompany/usee_event_manager:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/event-db?authSource=admin
+      - MACHINE=${MACHINE}
+    container_name: event
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  automation:
+    image: artecoglobalcompany/usee_automation_service:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/automation-db?authSource=admin
+      - MACHINE=${MACHINE}
+    container_name: automation
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  integration:
+    image: artecoglobalcompany/usee_integration_manager:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/integration-db?authSource=admin
+      - MACHINE=${MACHINE}
+    container_name: integration
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  coretrust:
+    image: artecoglobalcompany/usee_coretrust:${DOCKER_TAG:-latest}
+    networks:
+      - hypernode-net
+    environment:
+      - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+      - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/coretrust-db?authSource=admin
+      - CERT_PATH=/ssl
+      - SERIAL_NUMBER=${SERIAL_NUMBER}
+      - ARTECO_GLOBAL_EMAIL=${ARTECO_GLOBAL_EMAIL}
+      - ARTECO_GLOBAL_PASSWORD=${ARTECO_GLOBAL_PASSWORD}
+      - SERVER_IP_ADDRESS=${SERVER_IP_ADDRESS}
+      - CERTIFICATE_PROVIDER_URL=${CERTIFICATE_PROVIDER_URL}
+      - DNS_PROVIDER_URL=${DNS_PROVIDER_URL}
+      - LICENSE_PROVIDER_URL=${LICENSE_PROVIDER_URL}
+      - MACHINE=${MACHINE}
+      - CORETRUST_CONFIG_PATH=/data/coretrust/config.json
+    container_name: coretrust
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    volumes:
+      - hypernode_security_shared_files:/ssl
+      - coretrust_config:/data/coretrust
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # storage:
+  #   image: artecoglobalcompany/usee_media_storage:${DOCKER_TAG:-latest}
+  #   networks:
+  #     - hypernode-net
+  #   environment:
+  #     - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@messagebroker:5672
+  #     - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@host.docker.internal:${DB_PORT:-27017}/storage-db?authSource=admin
+  #     - STORAGE_PATH=/storage_files
+  #     - STORAGE_DISK_SPACE=${STORAGE_DISK_SPACE:-10000000}
+  #   container_name: storage
+  #   restart: unless-stopped
+  #   depends_on:
+  #     messagebroker:
+  #       condition: service_healthy
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"
+  #   volumes:
+  #     - ${STORAGE_PATH}:/storage_files
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "5"
+
+  metadata:
+      image: artecoglobalcompany/usee_metadata_manager:${DOCKER_TAG:-latest}
+      environment:
+        - RABBITMQ_URI=amqp://${RABBITMQ_DEFAULT_USER:-hypernode}:${RABBITMQ_DEFAULT_PASS:-hypernode}@127.0.0.1:5672
+        - GATEWAY_URI=ws://127.0.0.1:8181
+        - DATABASE_URI=mongodb://${DB_USERNAME:-hypernode}:${DB_PASSWORD:-hypernode}@127.0.0.1:${DB_PORT:-27017}/metadata-db?authSource=admin
+        - MACHINE=${MACHINE}
+      container_name: metadata
+      restart: unless-stopped
+      network_mode: "host"
+      depends_on:
+        webserver:
+          condition: service_healthy
+      logging:
+        driver: "json-file"
+        options:
+          max-size: "10m"
+          max-file: "5"
+
+  portbroker:
+    image: artecoglobalcompany/usee_port_broker:${DOCKER_TAG:-latest}
+    container_name: portbroker
+    ports:
+      - "${SSL_PORT:-443}:443"
+    networks:
+      - hypernode-net
+    restart: always
+    depends_on:
+      messagebroker:
+        condition: service_healthy
+        restart: true
+      webserver:
+        condition: service_healthy
+    volumes:
+      - hypernode_security_shared_files:/ssl
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  rabbitmq_data:
+  hypernode_security_shared_files:
+  gateway_config:
+  coretrust_config:
+  arteco_exports:
+
+networks:
+  hypernode-net:
+    driver: bridge
