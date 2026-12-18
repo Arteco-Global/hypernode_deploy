@@ -59,6 +59,39 @@ Enforcing
 Non disabilitare SELinux: i compose RHEL assegnano l'etichetta corretta ai
 bind mount dati tramite `selinux: Z`.
 
+### Dipendenze host e Docker già installato
+
+Quando Docker non è presente, `installer.sh` installa automaticamente Docker
+Engine, Docker Compose v2 e le dipendenze RHEL seguenti:
+
+```text
+curl python3 jq util-linux cronie bind-utils
+```
+
+L'attuale controllo viene eseguito nel percorso di installazione Docker. Se
+Docker è già presente ma una delle dipendenze sopra manca, installarla prima di
+avviare l'installer:
+
+```bash
+dnf -y install curl python3 jq util-linux cronie bind-utils
+```
+
+Verificare il risultato:
+
+```bash
+for command in docker curl python3 jq findmnt findfs blkid crontab host firewall-cmd; do
+  printf '%-14s' "$command"
+  command -v "$command" || echo ' MISSING'
+done
+
+docker compose version
+systemctl is-active docker
+```
+
+`util-linux` fornisce `findmnt`, `findfs` e `blkid`; `cronie` fornisce
+`crontab`; `bind-utils` fornisce `host`. Questi strumenti sono usati da
+Storage Guard, health check e pianificazione update.
+
 ## 3. Pubblicare e verificare il branch di deployment
 
 La cartella deve essere stata inclusa in un branch Git remoto. Dalla macchina
