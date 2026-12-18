@@ -20,10 +20,10 @@ storage_fetch() { python3 /etc/.hypernode/storage-guard/guard.py fetch "$1" "$2"
 storage_prepare() { python3 /etc/.hypernode/storage-guard/guard.py prepare "$@"; }
 
 storage_verify_agent() {
-    # RHEL deployment policy: Agent K is deployed without enforcing the optional
-    # image metadata contract. The storage guard remains active on the host.
-    echo "WARNING: Agent K storage-guard protocol label is not enforced on RHEL deployments." >&2
-    return 0
+    local image="artecoglobalcompany/agent-k:${AGENT_K_TAG:-latest}"
+    local protocol
+    protocol=$(docker image inspect -f '{{index .Config.Labels "com.arteco.storage-guard-client"}}' "$image") || return 1
+    [[ "$protocol" == 1 ]] || { echo "agent-k image lacks storage guard protocol 1; publish the updated agent-k image before deploying this release." >&2; return 1; }
 }
 
 storage_cached_download() {

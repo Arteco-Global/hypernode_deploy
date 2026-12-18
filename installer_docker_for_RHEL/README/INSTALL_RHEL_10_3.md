@@ -206,17 +206,26 @@ Durante l'installazione vengono configurati entrambi:
 - **Agent K** è un watchdog containerizzato che monitora la Suite e può
   coordinare restart automatici.
 
-La variante RHEL installa Agent K anche quando l'immagine non espone la label
-`com.arteco.storage-guard-client=1`. Per questo può apparire il warning:
+L'immagine Agent K deve esporre la label:
 
 ```text
-WARNING: Agent K storage-guard protocol label is not enforced on RHEL deployments.
+com.arteco.storage-guard-client=1
 ```
 
-Il warning non interrompe l'installazione. Prima dell'uso in produzione,
-validare che la versione di Agent K impiegata gestisca realmente
-`HYPERNODE_STORAGE_MODE=guarded` e non riavvii direttamente recording o
-snapshot quando il filesystem dati non è disponibile.
+L'installer verifica questa label e rifiuta l'immagine se manca, per evitare
+che una versione non compatibile riavvii direttamente recording o snapshot
+quando il filesystem dati non è disponibile. Verificarla prima
+dell'installazione:
+
+```bash
+docker pull artecoglobalcompany/agent-k:AST-7315
+docker image inspect \
+  -f '{{index .Config.Labels "com.arteco.storage-guard-client"}}' \
+  artecoglobalcompany/agent-k:AST-7315
+```
+
+Il comando deve restituire `1`. Per usare un tag differente, sostituirlo sia
+nel comando di verifica sia in `AGENT_K_TAG` al momento dell'installazione.
 
 ## 8. Configurare il firewall
 

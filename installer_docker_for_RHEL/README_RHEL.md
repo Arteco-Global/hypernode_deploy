@@ -21,9 +21,9 @@ dedicated to its container; do not share it with another container or host
 service. Open the required application ports with `firewalld` according to the
 deployment's network policy.
 
-Agent K is installed by default. This RHEL variant does not enforce the
-`com.arteco.storage-guard-client=1` image label, so validate Agent K behaviour
-for protected recording and snapshot services in the target release.
+Agent K is installed by default. Its image must expose the
+`com.arteco.storage-guard-client=1` label; the installer refuses an image that
+does not declare compatibility with protected recording and snapshot services.
 
 The scripts download updates and compose files from
 `installer_docker_for_RHEL`, keeping this variant separate from the Ubuntu
