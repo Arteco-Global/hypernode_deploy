@@ -211,6 +211,7 @@ services:
         target: /recording_files
         bind:
           create_host_path: true
+          selinux: Z
     extra_hosts:
       - "host.docker.internal:host-gateway"
     logging:
@@ -241,6 +242,7 @@ services:
         target: /snapshot_files
         bind:
           create_host_path: true
+          selinux: Z
     extra_hosts:
       - "host.docker.internal:host-gateway"
     logging:
