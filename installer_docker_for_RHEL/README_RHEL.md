@@ -7,6 +7,10 @@ installer as root:
 sudo ./installer.sh
 ```
 
+For the complete procedure for a new RHEL 10.3 host, including storage,
+firewall and verification steps, read
+[README/INSTALL_RHEL_10_3.md](README/INSTALL_RHEL_10_3.md).
+
 The installer installs Docker Engine, Buildx and Docker Compose v2 from
 Docker's RHEL RPM repository when Docker is absent. It also enables and starts
 the Docker service.
