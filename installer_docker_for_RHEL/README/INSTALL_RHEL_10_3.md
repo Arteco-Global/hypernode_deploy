@@ -33,6 +33,14 @@ La guida usa queste directory sul filesystem `/home`:
 retention desiderata. Non usare `/`, una directory temporanea, NFS non
 qualificato oppure la stessa directory per due servizi.
 
+Definire inoltre le quote applicative per recording, snapshot e storage in
+base allo spazio realmente disponibile sul filesystem dati. I parametri
+`--recording-max-disk`, `--snapshot-max-disk` e `--storage-max-disk` sono in
+Kbytes: `100000000` equivale a circa 100 GB decimali. Il default dello script
+è `10000000` (circa 10 GB) e non viene richiesto interattivamente; non lasciare
+il default senza averlo valutato rispetto al disco disponibile e alla retention
+necessaria.
+
 ## 2. Preparare RHEL 10.3
 
 Registrare il server Red Hat e verificare che BaseOS e AppStream siano
@@ -150,9 +158,17 @@ cd /root/installer_docker_for_RHEL
 ./installer.sh \
   --deploy-branch for_er_test \
   --recording-path /home/uss-data/recording \
+  --recording-max-disk 100000000 \
   --snapshot-path /home/uss-data/snapshot \
-  --storage-path /home/uss-data/storage
+  --snapshot-max-disk 100000000 \
+  --storage-path /home/uss-data/storage \
+  --storage-max-disk 100000000
 ```
+
+L'esempio assegna 100 GB a ciascuna quota. Adattare ogni valore alla capacità
+effettivamente disponibile, tenendo margine per il sistema operativo, Docker,
+database e crescita imprevista dei dati. Non configurare quote la cui somma
+superi lo spazio disponibile del filesystem che ospita le directory dati.
 
 Nel menu selezionare:
 
