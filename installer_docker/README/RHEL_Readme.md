@@ -127,4 +127,25 @@ questa fase e può essere modificata successivamente dal Configurator.
 > mappandola su una diversa porta pubblica. Le altre porte sono destinate alla
 > comunicazione interna fra i container e non richiedono un mapping pubblico.
 
+## Verifica finale
+
+L'installazione può essere considerata operativa quando tutti i container sono
+in stato `running`:
+
+```bash
+docker compose ps
+```
+
+Aprire quindi `https://<ip-server>:443` in un browser. Deve comparire la pagina
+di login del Configurator. Provare ad accedere con le credenziali iniziali:
+
+| Campo | Valore |
+| --- | --- |
+| Username | `admin` |
+| Password | `admin` |
+
+Come collaudo finale, riavviare la macchina oppure tutti i container e
+verificare che il sistema riparta correttamente, rispettando i requisiti di
+disponibilità dei dischi e della rete delle telecamere.
+
 
