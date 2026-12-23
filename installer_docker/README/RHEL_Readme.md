@@ -59,6 +59,12 @@ snapshot. I servizi `recording` e `snapshot` richiedono bind mount dedicati.
 > deve attendere la disponibilità della rete delle telecamere. Evitare l'avvio
 > manuale dei due container con `docker compose up`.
 
+Prima dell'avvio verificare il mount dati anche dopo un reboot. Un bind mount
+con `create_host_path: true` può creare una directory locale se il disco non è
+montato: non usarlo come sostituto della verifica del mount o delle dipendenze
+systemd. Verificare inoltre che le unità dedicate a `recording` e `camera` siano
+presenti e abilitate.
+
 Esempio di bind mount per le registrazioni:
 
 ```yaml
@@ -89,6 +95,13 @@ questa fase e può essere modificata successivamente dal Configurator.
      docker login -u artecoglobalcompany --password-stdin
    ```
 
+Il Compose generato contiene configurazione operativa e può includere
+credenziali. Conservarlo in un percorso protetto e non pubblicarlo in ticket,
+chat o repository. Annotare branch e tag immagini usati per il deploy: sono
+necessari per ripetere un'installazione o effettuare rollback. Dopo il primo
+accesso modificare le credenziali iniziali dell'applicazione e non usare in
+produzione i valori di fallback previsti dalle compose.
+
 ## Volumi persistenti
 
 | Volume | Container | Destinazione nel container |
@@ -113,6 +126,9 @@ questa fase e può essere modificata successivamente dal Configurator.
 - **Certificati:** `hypernode_security_shared_files` contiene i certificati SSL
   condivisi tra gli applicativi.
 
+volume dei certificati nel backup e provare almeno una volta il ripristino di
+MongoDB, configurazione gateway e certificati in un ambiente controllato.
+
 ## Porte esposte sull'host
 
 | Porta host | Porta container | Servizio | Protocollo | Funzione |
@@ -127,6 +143,11 @@ questa fase e può essere modificata successivamente dal Configurator.
 > mappandola su una diversa porta pubblica. Le altre porte sono destinate alla
 > comunicazione interna fra i container e non richiedono un mapping pubblico.
 
+Configurare `firewalld` affinché soltanto `443/tcp` sia raggiungibile dalle
+reti client autorizzate. Le porte `27017`, `5672`, `5500` e `8181`, se mappate
+per esigenze operative, devono essere limitate alla sola rete amministrativa o
+alla macchina locale.
+
 ## Verifica finale
 
 L'installazione può essere considerata operativa quando tutti i container sono
@@ -135,6 +156,18 @@ in stato `running`:
 ```bash
 docker compose ps
 ```
+
+Verificare inoltre, tramite l'hostname HTTPS definitivo:
+
+- `https://<hostname>/health` restituisce `200`;
+- `https://<hostname>/api/v2/capabilities` restituisce `200`;
+- l'interfaccia principale non restituisce `502`;
+- dopo un reboot, recording e snapshot usano i dischi dati previsti;
+- il certificato TLS è valido e soltanto le porte approvate sono esposte.
+
+Per il monitoring del cliente usare `/health` come probe frequente e le route
+`/api/v2/capabilities`, `/api/v2/services-capabilities` e `/api/v2/mapping`
+come controlli applicativi periodici.
 
 Aprire quindi `https://<ip-server>:443` in un browser. Deve comparire la pagina
 di login del Configurator. Provare ad accedere con le credenziali iniziali:
